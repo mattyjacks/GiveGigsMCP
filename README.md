@@ -10,8 +10,9 @@ GiveGigs is a direct-contact work collective with 0% platform fees. This server 
 - **Endpoint-specific tools:** the bundled and live manifests register one MCP tool per approved route-method pair (currently 290), with typed path parameters, read/write annotations, focused guide links, and explicit write-review instructions. New server API methods appear after manifest refresh; removed operations are removed from the MCP list.
 - **REST bridge:** `givegigs_api_request` supports documented JSON `GET`, `POST`, `PATCH`, `PUT`, and `DELETE` calls. GiveGigs remains authoritative for method, schema, scopes, ownership, and permissions.
 - **Complete guide:** `givegigs://skill-heavy` and `givegigs_read_skill(guide: "heavy")` expose the complete bundled guide, including the focused skills and preserved API reference.
+- **Complete skill library:** `docs/skill.md` and every current `docs/skill-*.md` from GiveGigs are bundled and exposed as `givegigs://skill/light` or `givegigs://skill/{slug}` resources. Use `givegigs_read_skill(guide: "light")` for the concise entry point or a focused slug such as `compute`, `workers`, or `account-notifications`. These work offline; newer guides can still be fetched live when not bundled.
 - **MCP integration note:** `givegigs://mcp` and `givegigs_read_skill(guide: "mcp")` document this live server and clarify the historical under-development note in the preserved API appendix.
-- **Focused guides:** `givegigs_read_skill` retrieves current guides such as `workers`, `tasks`, `chat`, `invoices`, `projects`, `calculators`, `flippers`, `images`, `crm`, `wiki`, and `valley-agent` from GiveGigs.
+- **Focused guides:** `givegigs_read_skill` reads the bundled current guides such as `workers`, `tasks`, `chat`, `invoices`, `projects`, `calculators`, `flippers`, `images`, `crm`, `wiki`, `compute`, and `web-health`.
 - **Workflow prompts:** `find-and-hire`, `post-a-task`, and `givegigs-capability-review` help clients follow the domain guides and user-review rules.
 - **Live catalog resource:** `givegigs://catalog` returns the current machine-readable catalog.
 
@@ -91,12 +92,14 @@ npm run check
 npm run build
 ```
 
-Update `docs/skill-heavy.md` from `v7/public/skill-heavy.md` in the GiveGigs source repository when publishing an updated complete reference. The focused-guide tool always fetches the live focused guide. No API schemas are copied into this repo: discover endpoint groups at runtime and defer request validation and authorization to GiveGigs.
+Copy `v7/public/skill.md` and every `v7/public/skill-*.md` from the GiveGigs source repository into `docs/` when publishing updated guidance. The bundled skill library stays usable offline; if a requested guide is not bundled yet, the tool falls back to the live public file. No API schemas are copied into this repo: discover endpoint groups at runtime and defer request validation and authorization to GiveGigs.
 
 ## Project layout
 
 ```text
 src/index.ts          MCP server, tools, resources, and prompts
 docs/skill-heavy.md   Bundled complete GiveGigs guide
+docs/skill.md         Lightweight GiveGigs entry-point skill
+docs/skill-*.md       All focused GiveGigs skill references
 docs/mcp-guide.md     Current MCP setup and safety guidance
 ```

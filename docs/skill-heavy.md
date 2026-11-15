@@ -1285,7 +1285,7 @@ Operator configuration is server-side only: `RUNPOD_API_KEY`, `GIVEGIGS_RUNPOD_E
 
 ## Submit a job
 
-`POST /api/ai/compute` requires `write` scope and an idempotency key. Send a short `task` description, a supported `taskType`, JSON `input`, `maxRuntimeSeconds`, and `idempotencyKey`. The server applies its legal-use and sensitive-data checks, calculates the maximum charge from its configured tariff, reserves that amount from the caller's mM quota, then submits to its preconfigured worker. Caller-supplied costs, provider IDs, URLs, callback URLs, code execution instructions, and provider credentials are not accepted.
+`POST /api/ai/compute` requires `write` scope, an idempotency key, and `legalUseAcknowledged: true`. Send a short `task` description, a supported `taskType`, JSON `input`, `maxRuntimeSeconds`, and `idempotencyKey`. The server applies its legal-use and sensitive-data checks, calculates the maximum charge from its configured tariff, reserves that amount from the caller's mM quota, then submits to its preconfigured worker. Caller-supplied costs, provider IDs, URLs, callback URLs, code execution instructions, and provider credentials are not accepted.
 
 Show the exact task, inputs, runtime ceiling, and maximum mM reservation to the user and get explicit approval before submission. A successful response contains a GiveGigs `jobId`, provider state, reserved mM, quota snapshot, and status URL. Never treat a prepared task as submitted or claim success without a successful response.
 

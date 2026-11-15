@@ -4,6 +4,8 @@ This public repository is the GiveGigs MCP server. Its MCP interface uses stdio 
 
 - `givegigs_discover`: retrieve the live `https://givegigs.com/api/ai/tools` catalog.
 - `givegigs_read_skill`: read the bundled complete skill or a live focused guide.
+- Lightweight `skill.md` is bundled at `docs/skill.md` and available as `givegigs://skill/light` or `givegigs_read_skill(guide: "light")`.
+- Every current public `skill-*.md` file is bundled under `docs/` and available offline through `givegigs://skill/{slug}` and `givegigs_read_skill(guide: "{slug}")`.
 - `givegigs_api_request`: call a JSON API path only when that path appears in the live catalog.
 - Resources `givegigs://skill-heavy` and `givegigs://catalog`.
 - Prompts `find-and-hire`, `post-a-task`, and `givegigs-capability-review`.

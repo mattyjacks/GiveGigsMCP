@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { McpServer, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -12,6 +12,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const MANIFEST_TIMEOUT_MS = 6_000;
 const MAX_RESPONSE_BYTES = 1_000_000;
 const CATALOG_TTL_MS = 5 * 60_000;
+const DOCS_DIR = fileURLToPath(new URL("../docs/", import.meta.url));
 const ALLOWED_METHODS = new Set(["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]);
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const HEAVY_SKILL_PATH = fileURLToPath(new URL("../docs/skill-heavy.md", import.meta.url));
@@ -105,6 +106,14 @@ async function getBundledManifest(): Promise<McpManifest> {
   const value = JSON.parse(await readFile(filename, "utf8")) as McpManifest;
   if (!Array.isArray(value.operations)) throw new Error("Bundled GiveGigs manifest is invalid.");
   return value;
+}
+
+async function listBundledSkillGuides(): Promise<string[]> {
+  const names = await readdir(DOCS_DIR);
+  return names
+    .filter((name) => /^skill(?:-[a-z0-9-]+)?\.md$/.test(name))
+    .map((name) => name === "skill.md" ? "light" : name.replace(/^skill-/, "").replace(/\.md$/, ""))
+    .sort((a, b) => a === "light" ? -1 : b === "light" ? 1 : a.localeCompare(b));
 }
 
 async function getMcpManifest(force = false): Promise<McpManifest> {
@@ -298,6 +307,19 @@ function registerGuideResources(manifest: McpManifest): void {
   }
 }
 
+async function registerBundledSkillResources(): Promise<void> {
+  for (const slug of await listBundledSkillGuides()) {
+    const resourceName = `givegigs-skill-${slug}`;
+    if (registeredDynamicResources.has(resourceName)) continue;
+    server.registerResource(resourceName, `givegigs://skill/${slug}`, {
+      title: slug === "light" ? "GiveGigs lightweight skill" : `GiveGigs ${slug} skill`,
+      description: slug === "light" ? "The concise GiveGigs entry-point skill.md. Use this for quick orientation." : `Bundled GiveGigs ${slug} skill guide, copied from the current public source repository.`,
+      mimeType: "text/markdown",
+    }, async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: await readFocusedSkill(slug) }] }));
+    registeredDynamicResources.add(resourceName);
+  }
+}
+
 function registerDomainPrompts(manifest: McpManifest): void {
   const groups = new Map<string, { group: string; skill: string }>();
   for (const operation of manifest.operations) groups.set(operation.group, { group: operation.group, skill: operation.skill });
@@ -328,8 +350,14 @@ async function readHeavySkill(): Promise<string> {
 async function readFocusedSkill(slug: string): Promise<string> {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new Error("Provide a guide slug such as workers, tasks, or micromoney.");
   if (slug === "mcp") return readFile(fileURLToPath(new URL("../docs/mcp-guide.md", import.meta.url)), "utf8");
+  if (slug === "light") return readFile(fileURLToPath(new URL("../docs/skill.md", import.meta.url)), "utf8");
   const filename = slug === "heavy" ? "skill-heavy.md" : `skill-${slug}.md`;
   if (filename === "skill-heavy.md") return readHeavySkill();
+  try {
+    return await readFile(fileURLToPath(new URL(`../docs/${filename}`, import.meta.url)), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
   const response = await fetch(`${BASE_URL}/${filename}`, {
     headers: { Accept: "text/markdown, text/plain;q=0.9" },
     redirect: "manual",
@@ -354,6 +382,7 @@ server.registerTool(
     try {
       const [catalog, manifest] = await Promise.all([getCatalog(refresh), getMcpManifest(refresh)]);
       if (refresh) {
+        await registerBundledSkillResources();
         registerEndpointTools(manifest);
         registerGuideResources(manifest);
         registerDomainPrompts(manifest);
@@ -361,6 +390,7 @@ server.registerTool(
       return responseContent("Live GiveGigs API catalog and MCP operation manifest", {
         ...catalog,
         mcpManifest: { path: "/api/ai/mcp", endpointCount: manifest.endpointCount, operationCount: manifest.operationCount },
+        bundledSkillGuides: await listBundledSkillGuides(),
       });
     } catch (error) {
       return responseContent("Catalog discovery failed", { error: error instanceof Error ? error.message : String(error) }, true);
@@ -372,8 +402,8 @@ server.registerTool(
   "givegigs_read_skill",
   {
     title: "Read a GiveGigs skill guide",
-    description: "Read the bundled complete skill-heavy.md reference or a focused public guide (for example workers, tasks, chat, invoices, projects, calculators, flippers, CRM, wiki, or valley-agent). Load the relevant guide before non-trivial actions.",
-    inputSchema: { guide: z.string().describe("Guide slug: heavy for the bundled complete guide, or a focused guide slug such as workers or tasks.") },
+    description: "Read the bundled lightweight skill.md, the complete skill-heavy.md, any bundled focused skill-*.md reference, or a newer live focused guide. Load the relevant guide before non-trivial actions.",
+    inputSchema: { guide: z.string().describe("Use light for skill.md, heavy for the complete skill-heavy.md, or a focused slug such as workers, tasks, compute, account-notifications, or web-health.") },
   },
   async ({ guide }) => {
     try {
@@ -544,6 +574,7 @@ server.registerPrompt(
 async function main() {
   const bundled = await getBundledManifest();
   manifestCache = { value: bundled, expiresAt: Date.now() + 60_000 };
+  await registerBundledSkillResources();
   registerEndpointTools(bundled);
   registerGuideResources(bundled);
   registerDomainPrompts(bundled);
