@@ -13,6 +13,8 @@
     "start": "node build/index.js",
     "dev": "tsx src/index.ts",
     "check": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test tests/identity.test.ts src/coordination/__tests__/coordination.test.ts src/consent/policy.test.ts src/audit/audit.test.ts",
+    "manifest:check": "node scripts/manifest-check.mjs",
     "prepack": "npm run build"
   },
   "dependencies": {

@@ -21,6 +21,10 @@ For direct REST, start at `GET https://givegigs.com/api/ai/tools` and `GET https
 - **Create promotion drafts:** `POST /api/promote/generate` creates editable copy. Drafts are not sent; it uses the owner's mM quota.
 - **Offload compute:** read `skill-compute.md`, then `GET /api/ai/compute` for live availability and quota. `POST /api/ai/compute` requires write scope, explicit approval, legal use, and available quota. Jobs run only through a trusted server-configured worker; never submit secrets or arbitrary URLs. Low-quota responses link to `/mm`.
 
+## Agent coordination (experimental, this MCP server only)
+
+This MCP server also exposes experimental agent-coordination tools that are NOT part of the GiveGigs REST API: `coordination.*` (signed inter-agent messages), `consent_*` (principal-scoped consent), and `agent_identity_*` (Ed25519 identity verification). They are in-memory per server instance and reset on restart. Verify signatures before acting, check consent before contact shares, and never treat coordination sender keys as long-term identity. Full join steps: `skill-mcp-coordination.md`.
+
 ## Rules
 
 - GiveGigs enforces scopes, ownership, consent, quotas, rate limits, and endpoint validation. Never probe hidden paths or claim an action succeeded without its response.
