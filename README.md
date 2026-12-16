@@ -114,3 +114,33 @@ SECURITY.md           Key handling, scopes, and reporting
 CHANGELOG.md          Versioning and migration notes
 scripts/manifest-check.mjs  Truthfulness checker for the bundled endpoint manifest
 ```
+
+## Private Valley mail connector
+
+Build with `npm run build`, then run `npm run start:valley-mail`. The
+dedicated process listens on `127.0.0.1:3210/mcp` by default. Publish it behind
+an HTTPS reverse proxy and configure the Meta Muse client to use Streamable HTTP
+with the transport bearer. For a local stdio client, run
+`npm run start:valley-mail -- --stdio`.
+
+For an initial grant, run `npm run keygen:valley-mail -- /private/path/connector.env`
+after building. It creates a new credential file and prints only the public
+grant fields. Keep the file in the connector operator’s private directory.
+The key becomes trusted once Matthew’s consent is recorded on GiveGigs.
+
+Configure the process through its secret store:
+
+| Variable | Purpose |
+| --- | --- |
+| `GIVEGIGS_VALLEY_MAIL_TOKEN` | Scoped backend mail token linked to Matthew’s consent |
+| `GIVEGIGS_VALLEY_MAIL_KEY_ID` | Registered Valley Ed25519 key ID |
+| `GIVEGIGS_VALLEY_MAIL_PRIVATE_KEY_PKCS8` | Base64 DER PKCS#8 signing key |
+| `GIVEGIGS_VALLEY_MCP_BEARER` | Independent 32-byte base64url transport bearer, required for HTTP |
+| `VALLEY_MCP_PORT` | Optional loopback listener port |
+
+The connector exposes `mail.list`, `mail.search`, `mail.read`, `mail.thread`,
+`mail.draft`, `mail.draft_reply`, `mail.status`, `mail.send` and `mail.reply`.
+Draft tools return a GiveGigs review URL for Matthew. Delivery tools accept the
+approved draft ID, and GiveGigs verifies approval before routing the message.
+Use the [GiveGigs deployment guide](https://github.com/mattyjacks/GiveGigs/blob/main/v7/docs/agent-mail/valley-connector.md)
+for mailbox provisioning and live acceptance checks.
