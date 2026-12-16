@@ -3,7 +3,18 @@ import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { McpServer, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { generateKeyPairSync } from "node:crypto";
 import { z } from "zod";
+import { IdentityRegistry, registerIdentityTools } from "./identity/index.js";
+import { CoordinationStore, registerCoordinationTools } from "./coordination/index.js";
+import {
+  ConsentStore,
+  consentCheckTool,
+  consentGrantTool,
+  consentListTool,
+  consentRevokeTool,
+  type ToolResult as ConsentToolResult,
+} from "./consent/index.js";
 
 const BASE_URL = "https://givegigs.com";
 const CATALOG_URL = `${BASE_URL}/api/ai/tools`;
@@ -371,6 +382,107 @@ async function readFocusedSkill(slug: string): Promise<string> {
 
 const server = new McpServer({ name: "givegigs", version: "1.0.0" });
 
+// Shared agent-coordination state (WS-C coordination, WS-D consent).
+// These stores are in-memory for this server instance: inboxes, consents,
+// and sender keys reset on restart. Production deployments needing durable
+// coordination must add persistent storage before relying on these tools.
+const coordinationStore = new CoordinationStore();
+const consentStore = new ConsentStore();
+
+// Ephemeral per-sender Ed25519 keys for this server instance only. A sender
+// id maps to a generated key so coordination.send can sign within one
+// session; envelopes still carry their public key and verify normally, but
+// these keys are NOT the sender's long-term identity and MUST NOT be treated
+// as one. Long-term sender identity is agent_identity_* (WS-B).
+const senderKeys = new Map<string, string>();
+function resolveSenderKey(sender: string): string {
+  let pem = senderKeys.get(sender);
+  if (!pem) {
+    const { privateKey } = generateKeyPairSync("ed25519");
+    pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    senderKeys.set(sender, pem);
+  }
+  return pem;
+}
+
+const principalAuthSchema = z.object({
+  principalId: z.string().min(1).describe("Principal the caller proves authority for."),
+  signature: z.string().optional().describe("Principal signature over the grant."),
+  sessionProof: z.string().optional().describe("Session proof binding the call to the principal's authenticated session."),
+});
+
+function consentOutcome(title: string, result: ConsentToolResult) {
+  if (!result.ok) {
+    return {
+      isError: true,
+      content: [{ type: "text" as const, text: `${title} failed: ${result.error}` }],
+    };
+  }
+  return {
+    content: [{ type: "text" as const, text: `${title}\n${jsonText(result.data)}` }],
+    structuredContent: { title, data: result.data },
+  };
+}
+
+/** Register the principal-scoped consent tools (WS-D pure handlers). EXPERIMENTAL. */
+function registerConsentTools(target: McpServer, store: ConsentStore): void {
+  const grantSchema = {
+    principal: z.string().min(1),
+    agent: z.string().min(1),
+    counterparty: z.string().optional(),
+    protocols: z.array(z.string()).min(1),
+    scope: z.array(z.string()).min(1),
+    limits: z.object({
+      maxActionsPerMinute: z.number().optional(),
+      maxSpendMm: z.number().optional(),
+      topics: z.array(z.string()).optional(),
+      expiresAt: z.string().optional(),
+    }).optional(),
+    proof: z.object({ signature: z.string().optional(), sessionProof: z.string().optional() }),
+    auth: principalAuthSchema,
+  };
+  target.registerTool(
+    "consent_grant",
+    {
+      title: "Grant principal consent (experimental)",
+      description: "Record a new consent grant. EXPERIMENTAL. Principal-auth only: auth must carry the record's principal with a signature or session proof.",
+      inputSchema: grantSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async (args) => consentOutcome("Consent granted", consentGrantTool(store, args as Record<string, unknown>)),
+  );
+  target.registerTool(
+    "consent_revoke",
+    {
+      title: "Revoke principal consent (experimental)",
+      description: "Revoke a consent immediately; in-flight checks re-resolve live status so the revoke denies at once. EXPERIMENTAL. Principal-auth only.",
+      inputSchema: { id: z.string().min(1), auth: principalAuthSchema },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    },
+    async (args) => consentOutcome("Consent revoked", consentRevokeTool(store, args as Record<string, unknown>)),
+  );
+  target.registerTool(
+    "consent_check",
+    {
+      title: "Check consent for an action (experimental)",
+      description: "Resolve whether a live granted consent covers an action; returns the exact denial reason when not covered. EXPERIMENTAL.",
+      inputSchema: { action: z.unknown().describe("ActionRequest: callerPrincipal, callerLevel, agent, protocol, scope, readOnly, method, path, plus optional auth/counterparty/topic/spendMm.") },
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => consentOutcome("Consent check", consentCheckTool(store, args as Record<string, unknown>)),
+  );
+  target.registerTool(
+    "consent_list",
+    {
+      title: "List a principal's consents (experimental)",
+      description: "List consents owned by one principal. EXPERIMENTAL. Principal-auth only for that principal.",
+      inputSchema: { principal: z.string().min(1), auth: principalAuthSchema },
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => consentOutcome("Consents", consentListTool(store, args as Record<string, unknown>)),
+  );
+}
+
 server.registerTool(
   "givegigs_discover",
   {
@@ -575,6 +687,9 @@ async function main() {
   const bundled = await getBundledManifest();
   manifestCache = { value: bundled, expiresAt: Date.now() + 60_000 };
   await registerBundledSkillResources();
+  registerIdentityTools(server, new IdentityRegistry());
+  registerCoordinationTools(server, coordinationStore, resolveSenderKey);
+  registerConsentTools(server, consentStore);
   registerEndpointTools(bundled);
   registerGuideResources(bundled);
   registerDomainPrompts(bundled);

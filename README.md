@@ -15,6 +15,7 @@ GiveGigs is a direct-contact work collective with 0% platform fees. This server 
 - **Focused guides:** `givegigs_read_skill` reads the bundled current guides such as `workers`, `tasks`, `chat`, `invoices`, `projects`, `calculators`, `flippers`, `images`, `crm`, `wiki`, `compute`, and `web-health`.
 - **Workflow prompts:** `find-and-hire`, `post-a-task`, and `givegigs-capability-review` help clients follow the domain guides and user-review rules.
 - **Live catalog resource:** `givegigs://catalog` returns the current machine-readable catalog.
+- **Agent coordination (experimental):** `coordination.*` tools send, list, read, reply, and thread signed inter-agent messages; `consent_*` tools grant, revoke, check, and list principal-scoped consent; `agent_identity_*` tools verify Ed25519 agent identities. All coordination/consent tools are experimental, in-memory for this server instance (state resets on restart), and MUST NOT be treated as durable identity or authorization. See [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) and [SECURITY.md](SECURITY.md).
 
 The guide covers worker and service discovery; tasks, gigs, and applications; products and shops; clients and API-key identity; chat, social, notifications, and networking; time tracking, invoices, projects, and calculators; Flipper, image, media, and CryptArtist tools; CRM, blogs, real estate, learning, wiki, domains, DNS, AI studios, microMoney, account delegation, audit/proposal workflows, compute offload, and Valley CMDR. The catalog and focused guides clarify which features expose callable APIs and which remain browser-local or unavailable.
 
@@ -102,4 +103,14 @@ docs/skill-heavy.md   Bundled complete GiveGigs guide
 docs/skill.md         Lightweight GiveGigs entry-point skill
 docs/skill-*.md       All focused GiveGigs skill references
 docs/mcp-guide.md     Current MCP setup and safety guidance
+src/coordination/     Signed inter-agent messaging (experimental, in-memory)
+src/consent/          Principal consent + policy gates (experimental, in-memory)
+src/identity/         Ed25519 agent identity verification
+src/audit/            Append-only hash-chained audit log (library; not yet wired to MCP tools)
+src/sdk/              Coordination client SDK + offline examples
+docs/skill-mcp-coordination.md  Agent coordination onboarding (experimental)
+docs/THREAT-MODEL.md  Spoofing/replay/injection/principal-confusion/spam/key-theft mitigations
+SECURITY.md           Key handling, scopes, and reporting
+CHANGELOG.md          Versioning and migration notes
+scripts/manifest-check.mjs  Truthfulness checker for the bundled endpoint manifest
 ```
